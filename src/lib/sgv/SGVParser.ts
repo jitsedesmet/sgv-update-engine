@@ -27,11 +27,11 @@ import {QueryEngine} from '@comunica/query-sparql-file';
  * Transforms a pods SGV to a structured representation
  */
 export class SGVParser {
-    public constructor(public pod: string, public sgvStore: RdfStore) {
+    public constructor(private sgvStore: RdfStore) {
     }
 
     public static async init(engine: QueryEngine, podUri: string): Promise<SGVParser>  {
-        return new SGVParser(podUri, await documentsToStore(engine, [`${podUri}sgv`]));
+        return new SGVParser(await documentsToStore(engine, [`${podUri}sgv`]));
     }
 
 
@@ -47,7 +47,6 @@ export class SGVParser {
     }
 
     private parseCanonicalCollection(container: RDF.NamedNode): RootedCanonicalCollection {
-        this.sgvStore.getQuads(container, saveConditionPredicate);
         return {
             type: CollectionType.canonical,
             uri: container,
@@ -97,9 +96,6 @@ export class SGVParser {
 
         const type = this.getOne(saveCondSubject, rdfTypePredicate);
 
-        if (type.object.equals(typeSaveConditionAlwaysStore)) {
-            return new SaveConditionAlwaysStored(updateCondition);
-        }
         if (type.object.equals(typeSaveConditionAlwaysStore)) {
             return new SaveConditionAlwaysStored(updateCondition);
         }

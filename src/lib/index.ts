@@ -1,10 +1,10 @@
+import {QueryEngine} from '@comunica/query-sparql-file';
+import {OperationHandler} from './Operations/OperationHandler';
 import {parseOperation} from './Operations/OperationParser';
 import {SGVParser} from './sgv/SGVParser';
-import {QueryEngine} from '@comunica/query-sparql-file';
-import type {ParsedSGV} from './sgv/treeStructure/ParsedSGV';
 
 export class SgvEngine {
-  private constructor(private queryEngine: QueryEngine, public pod: string, private parsedSgv: ParsedSGV) {
+  private constructor(private queryEngine: QueryEngine, private operationHandler: OperationHandler) {
   }
 
   /**
@@ -15,16 +15,16 @@ export class SgvEngine {
    */
   public static async init(queryEngine: QueryEngine, pod: string): Promise<SgvEngine> {
     const parsedSgv = (await SGVParser.init(queryEngine, pod)).parse();
-    return new SgvEngine(queryEngine, pod, parsedSgv);
+    return new SgvEngine(queryEngine, new OperationHandler(queryEngine, parsedSgv));
   }
 
   /**
-   * Executes an update query while following the storage guidance of the pod.
-   * @param query - the SPARQL update query
+   * Executes an update query that alters a single resource.
+   * @param query - the SPARQL update query, in which `<>` identifies a new resource
    * @param dryRun - whether to only compute the result, without altering the pod
-   * @returns the URIs of the resulting resources
+   * @returns the URI of the resulting resource, or undefined when no resource remains
    */
-  public async performOperation(query: string, dryRun: boolean): Promise<string[]> {
-    return await parseOperation(this.queryEngine, this.parsedSgv, query).handleOperation(dryRun);
+  public async performOperation(query: string, dryRun: boolean): Promise<string | undefined> {
+    return this.operationHandler.handleOperation(await parseOperation(this.queryEngine, query), dryRun);
   }
 }

@@ -40,12 +40,15 @@ RUN cd out-fragments/${BASE_CSS_FILE_LOCATION}pods/00000000000000000143/posts/ &
     rm -r 10* 27* 48* 61* 68* 89*
 
 
+# Serve the pods as SolidBench does. SolidBench itself is not used since its v2.2.1 fails to start the server.
 FROM node:26 AS runner
 
-RUN npm install --global solidbench@2.2.1
+RUN npm install --global @solid/community-server@7.3.1
 
 WORKDIR /usr/src/app
 
+ADD https://raw.githubusercontent.com/SolidBench/SolidBench.js/v2.2.1/templates/server-config.json ./
 COPY --from=builder /usr/src/app/out-fragments/ out-fragments/
 
-ENTRYPOINT ["solidbench", "serve"]
+ENTRYPOINT ["community-solid-server", "--config", "server-config.json"]
+CMD ["--rootFilePath", "out-fragments/http/localhost_3000/"]

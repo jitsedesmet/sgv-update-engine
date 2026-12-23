@@ -46,7 +46,6 @@ export type RootedCanonicalCollection = CanonicalCollection & Pinpoint;
 export type RootedDerivedCollection = DerivedCollection & Pinpoint;
 
 
-export type RootedStructuredCollection = RootedCanonicalCollection | RootedDerivedCollection;
 export type StructuredCollection = CanonicalCollection | DerivedCollection;
 
 

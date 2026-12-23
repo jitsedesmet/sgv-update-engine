@@ -23,7 +23,7 @@
       const sgvEngine = await SgvEngine.init(engine, pod)
       try {
         if (autoFocus) {
-          const [willChange] = await sgvEngine.performOperation(query, true);
+          const willChange = await sgvEngine.performOperation(query, true);
             if (willChange) {
                 await goto(alterQuery('source', willChange));
             }

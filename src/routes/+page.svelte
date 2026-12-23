@@ -1,5 +1,6 @@
 <script lang="ts">
   import Yasge from "#lib/ui/components/Yasge.svelte";
+  import {resolve} from "$app/paths";
   import {page} from "$app/state";
   import {demoQueries, POD} from "#lib/ui/pods.ts";
   import TripleBrowser from "#lib/ui/components/TripleBrowser.svelte";
@@ -37,7 +38,7 @@
             {@render comunicaLogo()}
         </a>
     {/if}
-    <a href="/" class="no-style"><h1>Storage Guiding Framework</h1></a>
+    <a href={resolve('/')} class="no-style"><h1>Storage Guiding Framework</h1></a>
     {#if !smallScreen}
         <a href="https://solidproject.org/">
             {@render solidLogo()}

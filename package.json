@@ -21,8 +21,6 @@
     "@comunica/utils-algebra": "^5.6.1",
     "@rdfjs/types": "^2.0.1",
     "@tpluscode/rdf-ns-builders": "^7.0.0",
-    "@traqula/algebra-sparql-1-2": "^1.8.0",
-    "@traqula/parser-sparql-1-2": "^1.8.0",
     "@triply/yasqe": "^4.2.28",
     "rdf-data-factory": "^2.1.0",
     "rdf-stores": "^2.11.0",

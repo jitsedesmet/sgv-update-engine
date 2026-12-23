@@ -4295,7 +4295,7 @@
     "@traqula/ast-sparql-1-1" "^1.8.0"
     "@traqula/core-ast" "^1.8.0"
 
-"@traqula/algebra-sparql-1-2@^1.0.0", "@traqula/algebra-sparql-1-2@^1.6.0", "@traqula/algebra-sparql-1-2@^1.8.0":
+"@traqula/algebra-sparql-1-2@^1.0.0", "@traqula/algebra-sparql-1-2@^1.6.0":
   version "1.8.0"
   resolved "https://registry.yarnpkg.com/@traqula/algebra-sparql-1-2/-/algebra-sparql-1-2-1.8.0.tgz#335286eda4eab25f64eb097a133cd63e0733a2fb"
   integrity sha512-Ut3Va0uJ3wWSeTrGHx/Ga7CC+d14dLy1EYFDL9HqTk0c5Np1zvtMZMvXVh+tI8r3t0w16Q43sh62q4FLMLAwQw==
@@ -4425,7 +4425,7 @@
     "@traqula/core" "^1.8.0"
     "@traqula/rules-sparql-1-1" "^1.8.0"
 
-"@traqula/parser-sparql-1-2@^1.0.0", "@traqula/parser-sparql-1-2@^1.6.0", "@traqula/parser-sparql-1-2@^1.8.0":
+"@traqula/parser-sparql-1-2@^1.0.0", "@traqula/parser-sparql-1-2@^1.6.0":
   version "1.8.0"
   resolved "https://registry.yarnpkg.com/@traqula/parser-sparql-1-2/-/parser-sparql-1-2-1.8.0.tgz#cd87cd44f2cdebc849d6399f6b87d00ad259d195"
   integrity sha512-9kfNGYFoB67F0mDhpvRFFUXJdSfk4Drgqs5O9LdpEBKTEHlTefrwECacT5HJd0ClCiwcwfoFzw6nogpguUOeGw==
