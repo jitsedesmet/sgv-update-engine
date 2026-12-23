@@ -40,7 +40,7 @@ export abstract class UpdateCondition {
     public abstract type: UpdateConditionType;
     public constructor(public resourceDescription: ResourceDescription) {}
 
-    public wantsRelocation(resourceStore: RdfStore, resourceBaseUrl: RDF.NamedNode): boolean {
+    public async wantsRelocation(resourceStore: RdfStore, resourceBaseUrl: RDF.NamedNode): Promise<boolean> {
         throw new Error(`Update condition of type ${this.type} is deprecated.
         We can not check if we would relocate ${resourceStore.getQuads().toString()} with base ${resourceBaseUrl.value}.`);
     }
@@ -62,21 +62,21 @@ export class UpdateConditionKeepAndWidenForDistance extends UpdateCondition impl
 
 export class UpdateConditionPreferStatic extends UpdateCondition implements RawUpdateConditionPreferStatic {
     public type = UpdateConditionType.preferStatic as const;
-    public wantsRelocation(resourceStore: RdfStore, resourceBaseUrl: RDF.NamedNode): boolean {
-        return !this.resourceDescription.resourceMatchesDescription(resourceStore, resourceBaseUrl);
+    public override async wantsRelocation(resourceStore: RdfStore, resourceBaseUrl: RDF.NamedNode): Promise<boolean> {
+        return !await this.resourceDescription.resourceMatchesDescription(resourceStore, resourceBaseUrl);
     }
 }
 
 export class UpdateConditionMoveToBestMatched extends UpdateCondition implements RawUpdateConditionMoveToBestMatched {
     public type = UpdateConditionType.moveToBestMatched as const;
-    public wantsRelocation(): boolean {
+    public override async wantsRelocation(): Promise<boolean> {
         return true;
     }
 }
 
 export class UpdateConditionDisallow extends UpdateCondition implements RawUpdateConditionDisallow {
     public type = UpdateConditionType.disallow as const;
-    public wantsRelocation(): boolean {
+    public override async wantsRelocation(): Promise<boolean> {
         throw new Error('Update Condition disallows updates');
     }
 }

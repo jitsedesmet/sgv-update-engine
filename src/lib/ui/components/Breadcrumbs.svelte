@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {alterQuery} from "$lib/ui/helpers.svelte";
+  import {alterQuery} from "#lib/ui/helpers.ts";
 
   interface Props {
     source: string;
@@ -28,7 +28,7 @@
       Location (local):
     </div>
     <div>
-        {#each crumbs as crumb}
+        {#each crumbs as crumb (crumb.href)}
             /<a href={crumb.route} class="breakable">{crumb.str}</a>
         {/each}
     </div>
@@ -36,7 +36,7 @@
         Location (external):
     </div>
     <div>
-        {#each crumbs as crumb}
+        {#each crumbs as crumb (crumb.href)}
             /<a href={crumb.href} class="breakable">{crumb.str}</a>
         {/each}
     </div>

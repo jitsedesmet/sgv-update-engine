@@ -20,7 +20,7 @@ import {UpdateCondition, UpdateConditionPreferStatic} from './treeStructure/Upda
 import {SaveCondition, SaveConditionAlwaysStored} from './treeStructure/SaveCondition';
 import {ResourceDescription, ResourceDescriptionSHACL} from './treeStructure/ResourceDescription';
 import {GroupStrategy, GroupStrategyURITemplate} from './treeStructure/GroupStrategy';
-import {fileResourceToStore, getOne} from '../helpers/Helpers';
+import {documentsToStore, getOne} from '../helpers/Helpers';
 import {QueryEngine} from '@comunica/query-sparql-file';
 
 /**
@@ -31,7 +31,7 @@ export class SGVParser {
     }
 
     public static async init(engine: QueryEngine, podUri: string): Promise<SGVParser>  {
-        return new SGVParser(podUri, await fileResourceToStore(engine, `${podUri}sgv`));
+        return new SGVParser(podUri, await documentsToStore(engine, [`${podUri}sgv`]));
     }
 
 

@@ -1,4 +1,4 @@
-import { podBaseUrl } from "$lib/baseUrl";
+import { podBaseUrl } from "#lib/baseUrl.ts";
 
 export const POD = {
   BY_CREATION: `${podBaseUrl}pods/00000000000000000065/`,

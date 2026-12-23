@@ -54,7 +54,7 @@ export abstract class SaveCondition {
     public abstract type: SaveConditionType;
     public constructor(public updateCondition: UpdateCondition) {}
 
-    public wantsGivenCompetitors(competitors: RootedCanonicalCollection[], resourceStore: RdfStore, baseResource: RDF.NamedNode): boolean {
+    public async wantsGivenCompetitors(competitors: RootedCanonicalCollection[], resourceStore: RdfStore, baseResource: RDF.NamedNode): Promise<boolean> {
         throw new Error(`Save condition of type ${this.type} is deprecated.
         We can not check if we would save given the competitors ${competitors.toString()} and store:
         ${resourceStore.getQuads().toString()} on base ${baseResource.value}.`);
@@ -73,7 +73,7 @@ export class SaveConditionStateRequired extends SaveCondition implements RawSave
 
 export class SaveConditionAlwaysStored extends SaveCondition implements RawSaveConditionAlwaysStored {
     public type = SaveConditionType.ALWAYS_STORED as const;
-    public wantsGivenCompetitors(): boolean {
+    public override async wantsGivenCompetitors(): Promise<boolean> {
         return true;
     }
 }
@@ -83,7 +83,7 @@ export class SaveConditionPreferOther extends SaveCondition implements RawSaveCo
     public constructor(updateCondition: UpdateCondition, public preferredCollections: RDF.NamedNode[]) {
         super(updateCondition);
     }
-    public wantsGivenCompetitors(competitors: RootedCanonicalCollection[]): boolean {
+    public override async wantsGivenCompetitors(competitors: RootedCanonicalCollection[]): Promise<boolean> {
         let competitorsPresent =  false;
 
         for (const competitor of competitors) {
@@ -106,13 +106,13 @@ export class SaveConditionPreferMostSpecific extends SaveCondition implements Ra
 
 export class SaveConditionOnlyStoredWhenNotRedundant extends SaveCondition implements RawSaveConditionOnlyStoredWhenNotRedundant {
     public type = SaveConditionType.ONLY_STORED_WHEN_NOT_REDUNDANT as const;
-    public wantsGivenCompetitors(competitors: RootedCanonicalCollection[], resourceStore: RdfStore, baseResource: RDF.NamedNode): boolean {
+    public override async wantsGivenCompetitors(competitors: RootedCanonicalCollection[], resourceStore: RdfStore, baseResource: RDF.NamedNode): Promise<boolean> {
         let othersSeenThatWantToStore = false;
         for (const competitor of competitors.flatMap(x => x.saveConditions)) {
             if (competitor.type === SaveConditionType.ALWAYS_STORED ||
                 competitor.type === SaveConditionType.PREFER_OTHER ||
                 competitor.type === SaveConditionType.PREFER_MOST_SPECIFIC) {
-                othersSeenThatWantToStore = competitor.updateCondition.resourceDescription
+                othersSeenThatWantToStore = await competitor.updateCondition.resourceDescription
                     .resourceMatchesDescription(resourceStore, baseResource);
             }
         }
@@ -122,7 +122,7 @@ export class SaveConditionOnlyStoredWhenNotRedundant extends SaveCondition imple
 
 export class SaveConditionNeverStored extends SaveCondition implements RawSaveConditionNeverStored {
     public type = SaveConditionType.NEVER_STORED as const;
-    public wantsGivenCompetitors(): boolean {
+    public override async wantsGivenCompetitors(): Promise<boolean> {
         return false;
     }
 }

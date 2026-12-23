@@ -1,10 +1,10 @@
-import {RdfStore} from 'rdf-stores';
 import type * as RDF from '@rdfjs/types';
-import type {Quad_Object, Quad_Predicate, Quad_Subject} from '@rdfjs/types';
 import {QueryEngine} from '@comunica/query-sparql-file';
+import {type Algebra, AlgebraFactory} from '@comunica/utils-algebra';
 import {DataFactory} from 'rdf-data-factory';
-import {Generator, type SparqlQuery, type Triple} from 'sparqljs';
+import {RdfStore} from 'rdf-stores';
 
+const AF = new AlgebraFactory();
 const DF = new DataFactory();
 
 export function getOne(sgv: RdfStore, subject?: RDF.Quad_Object, predicate?: RDF.Quad_Predicate, object?: RDF.Quad_Subject): RDF.Quad {
@@ -15,146 +15,92 @@ export function getOne(sgv: RdfStore, subject?: RDF.Quad_Object, predicate?: RDF
     return quads[0];
 }
 
-export function termToString(rdf: RDF.Term): string {
-    if (rdf.termType === 'NamedNode') {
-        return `<${rdf.value}>`;
-    } else if (rdf.termType === 'Literal') {
-        if (rdf.language) {
-            return `"${rdf.value}"@${rdf.language}`;
-        }
-        if (rdf.datatype) {
-            return `"${rdf.value}"^^<${rdf.datatype.value}>`;
-        }
-        return `"${rdf.value}"`;
-    } else if (rdf.termType === 'BlankNode') {
-        return `_:${rdf.value}`;
-    } else {
-        return rdf.value;
+/**
+ * Dereferences documents, bypassing the HTTP cache.
+ * @param engine - the engine used to dereference
+ * @param documents - the URLs of the documents
+ * @returns a store containing the quads of all documents
+ */
+export async function documentsToStore(engine: QueryEngine, documents: string[]): Promise<RdfStore> {
+    const [first, ...others] = documents;
+    if (first === undefined) {
+        return RdfStore.createDefault();
     }
-}
-
-export function quadToString(rdf: RDF.Quad): string {
-    return `${termToString(rdf.subject)} ${termToString(rdf.predicate)} ${termToString(rdf.object)} .`;
-}
-
-export async function fileResourceToStore(engine: QueryEngine, resource: string): Promise<RdfStore> {
-    const fileStore = RdfStore.createDefault();
     await engine.invalidateHttpCache();
-    for await (const bindings of await engine.queryBindings(
-        'select * where { ?s ?p ?o }',
-        {sources: [resource]}
-    )) {
-        fileStore.addQuad(
-            DF.quad(
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                (bindings.get('s')! as Quad_Subject),
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                (bindings.get('p')! as Quad_Predicate),
-                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                (bindings.get('o')! as Quad_Object)
-            )
-        );
-    }
-    return fileStore;
+    const quads = await engine.queryQuads('CONSTRUCT WHERE { ?s ?p ?o }', {sources: [first, ...others]});
+    return storeFromQuads(await quads.toArray());
 }
 
-export function getPrunedStore(store: RdfStore, focusResource: RDF.NamedNode | RDF.BlankNode): RdfStore {
-    const resourceStore = RdfStore.createDefault();
-    let storeSize = resourceStore.size;
-    for (const quad of store.getQuads(focusResource)) {
-        resourceStore.addQuad(quad);
-    }
-    while (storeSize !== resourceStore.size) {
-        storeSize = resourceStore.size;
+/**
+ * Selects all quads that are reachable from a resource.
+ * @param store - the store to select quads from
+ * @param focusResource - the resource to start from
+ * @returns a new store containing only the reachable quads
+ */
+export function getPrunedStore(store: RdfStore, focusResource: RDF.Term): RdfStore {
+    const resourceStore = storeFromQuads(store.getQuads(focusResource));
+    let previousSize = 0;
+    while (previousSize !== resourceStore.size) {
+        previousSize = resourceStore.size;
         for (const quad of resourceStore.getQuads()) {
             for (const subjectQuad of store.getQuads(quad.object)) {
                 resourceStore.addQuad(subjectQuad);
             }
         }
     }
-
     return resourceStore;
 }
 
+/**
+ * Finds the resources that no other resource refers to.
+ * @param store - the store to search
+ * @returns the URIs of the root resources
+ */
 export function getRootResources(store: RdfStore): RDF.NamedNode[] {
-  const resources: Set<string> = new Set<string>();
-  for (const quad of store.getQuads()) {
-    if (quad.subject.termType === 'NamedNode') {
-      resources.add(quad.subject.value);
-    }
-  }
-  return [...resources.values()]
-    .map(x => DF.namedNode(x))
-    .filter(root => store.getQuads(null, null, root).length === 0);
+    const subjects = new Set(store.getQuads()
+        .filter(({subject}) => subject.termType === 'NamedNode')
+        .map(({subject}) => subject.value));
+    return [...subjects]
+        .map(uri => DF.namedNode(uri))
+        .filter(root => store.getQuads(null, null, root).every(({subject}) => subject.equals(root)));
 }
 
-export function storeFromTriples(triples: Triple[]): RdfStore {
+export function storeFromQuads(quads: Iterable<RDF.BaseQuad>): RdfStore {
     const store = RdfStore.createDefault();
-    for (const triple of triples) {
-        store.addQuad(DF.quad(
-            triple.subject,
-            (triple.predicate as Quad_Predicate),
-            triple.object,
-        ));
+    for (const quad of quads) {
+        store.addQuad(quad as RDF.Quad);
     }
     return store;
+}
+
+export function storeToPatterns(store: RdfStore): Algebra.Pattern[] {
+    return store.getQuads()
+        .map(({subject, predicate, object, graph}) => AF.createPattern(subject, predicate, object, graph));
 }
 
 export function storeUnion(store1: RdfStore, store2: RdfStore): RdfStore {
-    const store = RdfStore.createDefault();
-    for (const quad of store1.getQuads()) {
-        store.addQuad(quad);
-    }
-    for (const quad of store2.getQuads()) {
-        store.addQuad(quad);
-    }
-    return store;
-}
-
-export function coreStoreUnion(store1: RDF.DatasetCore, store2: RDF.DatasetCore): RDF.DatasetCore {
-    const store = RdfStore.createDefault().asDataset();
-    for (const quad of store2) {
-        store.add(quad);
-    }
-    return store;
+    return storeFromQuads([...store1.getQuads(), ...store2.getQuads()]);
 }
 
 export function storeMinus(store1: RdfStore, store2: RdfStore): RdfStore {
-    const store = RdfStore.createDefault();
-    for (const quad of store1.getQuads()) {
-        store.addQuad(quad);
-    }
+    const store = storeFromQuads(store1.getQuads());
     for (const quad of store2.getQuads()) {
         store.removeQuad(quad);
     }
     return store;
 }
 
+/**
+ * Renames a resource.
+ * @param store - the store describing the resource
+ * @param from - the current URI of the resource
+ * @param to - the new URI of the resource
+ * @returns a new store in which the resource is renamed
+ */
 export function translateStore(store: RdfStore, from: RDF.NamedNode, to: RDF.NamedNode): RdfStore {
-    const newStore = RdfStore.createDefault();
-    for (const quad of store.getQuads()) {
-        newStore.addQuad(DF.quad(
-            quad.subject.equals(from) ? to : quad.subject,
-            quad.predicate,
-            quad.object,
-        ));
-    }
-    return newStore;
-}
-
-export function getQueryWithoutPrefixes(query: SparqlQuery): string {
-    const shallowCopy = {...query};
-
-    shallowCopy.prefixes = {};
-    shallowCopy.base = undefined;
-
-    return new Generator().stringify(shallowCopy);
-}
-
-export function assertVal<T>(val: T | undefined): T {
-    return val ?? (
-        () => {
-            throw new Error('did not work');
-        }
-    )();
+    return storeFromQuads(store.getQuads().map(({subject, predicate, object}) => DF.quad(
+        subject.equals(from) ? to : subject,
+        predicate,
+        object.equals(from) ? to : object,
+    )));
 }

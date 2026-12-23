@@ -1,12 +1,12 @@
 <script lang="ts">
-  import Yasge from "$lib/ui/components/Yasge.svelte";
+  import Yasge from "#lib/ui/components/Yasge.svelte";
   import {page} from "$app/state";
-  import {demoQueries, POD} from "$lib/ui/pods";
-  import TripleBrowser from "$lib/ui/components/TripleBrowser.svelte";
-  import PodSelector from "$lib/ui/components/PodSelector.svelte";
-  import DemoGroup from "$lib/ui/components/DemoGroup.svelte";
-  import Comunica from "$lib/ui/components/SVG/Comunica.svelte";
-  import Solid from "$lib/ui/components/SVG/Solid.svelte";
+  import {demoQueries, POD} from "#lib/ui/pods.ts";
+  import TripleBrowser from "#lib/ui/components/TripleBrowser.svelte";
+  import PodSelector from "#lib/ui/components/PodSelector.svelte";
+  import DemoGroup from "#lib/ui/components/DemoGroup.svelte";
+  import Comunica from "#lib/ui/components/SVG/Comunica.svelte";
+  import Solid from "#lib/ui/components/SVG/Solid.svelte";
   import { innerWidth } from 'svelte/reactivity/window';
 
   let pod = $derived<string>(page.url.searchParams.get('pod') ?? POD.BY_CREATION);
@@ -78,7 +78,6 @@
 </footer>
 
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Audiowide&family=Funnel+Display:wght@300..800&display=swap');
     .no-style, .no-style:visited, .no-style:hover, .no-style:active {
         text-decoration: none;
         color: inherit;

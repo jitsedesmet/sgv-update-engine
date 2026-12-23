@@ -1,149 +1,102 @@
-import type {GraphOrDefault, IriTerm, Pattern, Quads} from 'sparqljs';
 import type * as RDF from '@rdfjs/types';
-import type {Quad} from '@rdfjs/types';
 import {QueryEngine} from '@comunica/query-sparql-file';
-import type {ParsedSGV} from '../sgv/treeStructure/ParsedSGV';
-import type {RootedCanonicalCollection, RootedStructuredCollection} from '../sgv/treeStructure/StructuredCollection';
+import {AlgebraFactory} from '@comunica/utils-algebra';
+import {DataFactory} from 'rdf-data-factory';
 import {RdfStore} from 'rdf-stores';
-import {quadToString} from '../helpers/Helpers';
-import {SaveCondition} from '../sgv/treeStructure/SaveCondition';
+import type {ParsedSGV} from '../sgv/treeStructure/ParsedSGV';
+import type {SaveCondition} from '../sgv/treeStructure/SaveCondition';
+import type {RootedCanonicalCollection} from '../sgv/treeStructure/StructuredCollection';
+import {storeToPatterns} from '../helpers/Helpers';
 
-export type SgvOperation = 'non-update' | 'insert resource' | 'append to resource' | 'remove' | 'delete insert';
+const AF = new AlgebraFactory();
+const DF = new DataFactory();
+
+export interface ResourceChange {
+    removals: RdfStore;
+    additions: RdfStore;
+}
 
 export abstract class BaseOperationHandler {
-    public abstract operation: SgvOperation;
-    public abstract handleOperation(pod: string, dryRun: boolean): Promise<string[]>;
-
-    protected constructor(protected engine: QueryEngine, protected parsedSgv: ParsedSGV) {
+    public constructor(protected engine: QueryEngine, protected parsedSgv: ParsedSGV) {
     }
 
+    /**
+     * Executes the operation, relocating the altered resource when its collection requires so.
+     * @param dryRun - whether to only compute the result, without altering any document
+     * @returns the URIs of the resulting resources
+     */
+    public abstract handleOperation(dryRun: boolean): Promise<string[]>;
 
-    protected getContainingCollection(focusNode: RDF.NamedNode): RootedCanonicalCollection {
-        return this.parsedSgv
-            .collections
-            .filter(collection => {
-                return focusNode.value.startsWith(collection.uri.value);
-            })[0];
+    /**
+     * Finds the collection that currently stores a resource.
+     * @param resource - the URI of the stored resource
+     * @returns the collection containing the resource
+     */
+    protected getContainingCollection(resource: RDF.NamedNode): RootedCanonicalCollection {
+        const containingCollection = this.parsedSgv.collections
+            .find(collection => resource.value.startsWith(collection.uri.value));
+        if (!containingCollection) {
+            throw new Error(`No collection contains ${resource.value}`);
+        }
+        return containingCollection;
     }
 
-    protected collectionOfResultingResource(resultingResource: RdfStore, resource: RDF.NamedNode): RootedStructuredCollection | undefined {
-        // key = uri of collection
-        const matches: Record<string, SaveCondition[]> = {};
-        let matchFound = false;
+    /**
+     * Finds the collection that wants to store a resource, given all collections whose description matches it.
+     * @param resourceStore - the description of the resource
+     * @param resource - the URI of the resource within the store
+     * @returns the collection that should store the resource
+     */
+    protected async getPreferredCollection(
+        resourceStore: RdfStore,
+        resource: RDF.NamedNode,
+    ): Promise<RootedCanonicalCollection> {
+        const matches: { collection: RootedCanonicalCollection; saveCondition: SaveCondition }[] = [];
         for (const collection of this.parsedSgv.collections) {
-            for (const condition of collection.saveConditions) {
-                if (condition.updateCondition.resourceDescription.resourceMatchesDescription(resultingResource, resource)) {
-                    if (!(collection.uri.value in matches)) {
-                        matchFound = true;
-                        matches[collection.uri.value] = [];
-                    }
-                    matches[collection.uri.value].push(condition);
+            for (const saveCondition of collection.saveConditions) {
+                const {resourceDescription} = saveCondition.updateCondition;
+                if (await resourceDescription.resourceMatchesDescription(resourceStore, resource)) {
+                    matches.push({collection, saveCondition});
                 }
             }
         }
-        if (!matchFound) {
+        if (matches.length === 0) {
             // TODO: you should ask for a new SGV collection?
             throw new Error('No matching shape found, cannot update resource!');
         }
 
-        const matchedCollections = this.parsedSgv.collections.filter(collection =>
-            collection.uri.value in matches
-        );
-
-        for (const [collection, conditions] of Object.entries(matches)) {
-            for (const condition of conditions) {
-                if (condition.wantsGivenCompetitors(matchedCollections, resultingResource, resource)) {
-                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                    return matchedCollections.find(x => x.uri.value === collection)!;
-                }
+        const competitors = [...new Set(matches.map(({collection}) => collection))];
+        for (const {collection, saveCondition} of matches) {
+            if (await saveCondition.wantsGivenCompetitors(competitors, resourceStore, resource)) {
+                return collection;
             }
         }
-        return undefined;
+        throw new Error('No matching collection wants to store the resource!');
     }
 
-    protected async addStoreToResource(store: RdfStore, resource: RDF.NamedNode): Promise<void> {
-        if (store.size === 0) {
-            return;
-        }
-        const query = `
-            INSERT DATA {
-                ${store.getQuads().map(quad => quadToString(quad)).join('\n')}
-            }
-        `;
-        await this.engine.invalidateHttpCache();
-        await this.engine.queryVoid(query, {
-            sources: [resource.value],
-        });
+    /**
+     * Computes the URI a collection assigns to a resource.
+     * @param collection - the collection that will store the resource
+     * @param resourceStore - the description of the resource
+     * @returns the URI of the resource within the collection
+     */
+    protected async getUriInCollection(collection: RootedCanonicalCollection, resourceStore: RdfStore): Promise<RDF.NamedNode> {
+        return DF.namedNode(await collection.groupStrategy.getResourceURI(resourceStore));
     }
 
-    protected async addQuadsToResource(store: Quad[], resource: RDF.NamedNode): Promise<void> {
-        if (store.length === 0) {
-            return;
-        }
-        const query = `
-            INSERT DATA {
-                ${store.map(quad => quadToString(quad)).join('\n')}
-            }
-        `;
-        await this.engine.invalidateHttpCache();
-        await this.engine.queryVoid(query, {
-            sources: [resource.value],
-        });
-    }
-
-    protected async removeStoreFromResource(store: RdfStore, resource: RDF.NamedNode): Promise<void> {
-        if (store.size === 0) {
+    /**
+     * Applies a change to the document of a resource using a single request.
+     * @param resource - the URI of a resource in the document
+     * @param change - the quads to remove and add
+     */
+    protected async updateDocument(resource: RDF.NamedNode, change: Partial<ResourceChange>): Promise<void> {
+        // Creating a document fails when a deletion is present, even if that deletion is empty.
+        const removals = change.removals?.size ? storeToPatterns(change.removals) : undefined;
+        const additions = change.additions?.size ? storeToPatterns(change.additions) : undefined;
+        if (!removals && !additions) {
             return;
         }
         await this.engine.invalidateHttpCache();
-        await this.engine.queryVoid(`
-            DELETE DATA {
-                ${store.getQuads().map(quad => quadToString(quad)).join('\n')}
-            }
-        `, {
-            sources: [resource.value],
-        });
+        await this.engine.queryVoid(AF.createDeleteInsert(removals, additions), {sources: [resource.value]});
     }
-}
-
-export class NonUpdateOperationHandler extends BaseOperationHandler {
-    public operation: SgvOperation = 'non-update';
-
-    public constructor(engine: QueryEngine, parsedSgv: ParsedSGV, private query: string) {
-        super(engine, parsedSgv);
-    }
-
-    public async handleOperation(pod: string): Promise<string[]> {
-        // Read query: just do it
-        for await (const quad of await this
-            .engine
-            .queryQuads(this.query, { sources: [pod] })) {
-            console.log(quadToString(quad));
-        }
-        return [];
-    }
-}
-
-export interface ParserInsertType {
-    updateType: 'insert';
-    graph?: GraphOrDefault;
-    insert: Quads[];
-}
-
-export interface ParserDeleteType {
-    updateType: 'delete';
-    graph?: GraphOrDefault;
-    delete: Quads[];
-}
-
-export interface ParserInsertDeleteType {
-    updateType: 'insertdelete';
-    graph?: GraphOrDefault;
-    insert?: Quads[];
-    delete?: Quads[];
-    using?: {
-default: IriTerm[];
-    named: IriTerm[];
-};
-    where?: Pattern[];
 }
