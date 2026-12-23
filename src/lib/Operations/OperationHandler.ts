@@ -44,7 +44,7 @@ export class OperationHandler {
             operation,
             operation.where ? await this.getAllPosts() : RdfStore.createDefault(),
         );
-        const resource = getRootResource(storeUnion(potentialChange.removals, potentialChange.additions));
+        const resource = this.findAlteredResource(operation, potentialChange);
         if (!resource) {
             return undefined;
         }
@@ -70,6 +70,32 @@ export class OperationHandler {
             }
         }
         return destination?.value;
+    }
+
+    /**
+     * Finds the resource that an update alters, assuming that an update alters a single resource.
+     * @param operation - the update
+     * @param change - the quads the update removes and adds
+     * @returns the URI of the altered resource, or undefined when nothing changes
+     */
+    private findAlteredResource(
+        {delete: removals = [], insert: additions = [], where}: Algebra.DeleteInsert,
+        change: ResourceChange,
+    ): RDF.NamedNode | undefined {
+        const changedQuads = storeUnion(change.removals, change.additions);
+        if (changedQuads.size === 0) {
+            return undefined;
+        }
+        if (change.additions.getQuads(newResource).length > 0) {
+            return newResource;
+        }
+        const resource = where ?
+            getRootResource(changedQuads) :
+            [...removals, ...additions].map(({subject}) => subject).find(subject => subject.termType === 'NamedNode');
+        if (!resource) {
+            throw new Error('Cannot determine what resource the update alters!');
+        }
+        return resource;
     }
 
     /**
