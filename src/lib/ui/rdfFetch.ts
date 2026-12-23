@@ -1,4 +1,4 @@
-import {prefixes} from "$lib/baseUrl";
+import {prefixes} from "#lib/baseUrl.ts";
 
 export type UiTriple = [{ str: string; href?: string }, { str: string; href?: string }, { str: string; href?: string }, boolean];
 

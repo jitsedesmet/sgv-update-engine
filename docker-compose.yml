@@ -12,12 +12,12 @@ services:
     ports:
       - "3000:3000"
     healthcheck:
-      test: ["CMD", "curl", "--fail", "http://localhost:3000/"]
+      test: ["CMD", "curl", "--fail", "http://localhost:3000/pods/"]
       interval: 1m30s
       timeout: 10s
       retries: 3
       start_period: 30s
-#    command: ["-r", "out-fragments/https/sgf.demo.jitsedesmet.be/css/"]
+#    command: ["--rootFilePath", "out-fragments/https/sgf.demo.jitsedesmet.be/css/"]
 
   webapp:
     image: ghcr.io/jitsedesmet/sgv-web-app:latest

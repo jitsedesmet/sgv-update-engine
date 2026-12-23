@@ -1,4 +1,4 @@
-#We start by generating the LDBC SNB dataset
+# Generate the LDBC SNB dataset
 FROM rubensworks/ldbc_snb_datagen:latest AS ldbc
 
 RUN echo "ldbc.snb.datagen.generator.scaleFactor:snb.interactive.0.1" > params.ini && \
@@ -8,34 +8,17 @@ RUN echo "ldbc.snb.datagen.generator.scaleFactor:snb.interactive.0.1" > params.i
 
 RUN ./docker_run.sh
 
-ENTRYPOINT ["tail", "-f", "/dev/null"]
 
-FROM node:lts AS builder
+# Fragment the dataset into pods, using four different fragmentation strategies described by SGV
+FROM node:26 AS builder
+
+RUN npm install --global yarn@1.22.22
 
 WORKDIR /usr/src/app
 
-# get the SolidBench.js code and install
-RUN git clone https://github.com/SolidBench/SolidBench.js.git && \
-    cd SolidBench.js && \
-    git checkout 057f77167484379d0aee2e405c804e8743a087cf && \
-    yarn install && \
-    cd ..
-
-# Get the rdf-dataset-fragmenter.js code, install, and make rady to link to SolidBench.js
-RUN git clone https://github.com/jitsedesmet/rdf-dataset-fragmenter.js.git && \
-    cd rdf-dataset-fragmenter.js && \
-    git checkout feat/shaved-sgv && \
-    yarn install && \
-    yarn link && \
-    cd ..
-
-
-WORKDIR /usr/src/app/SolidBench.js
-
-# Link the rdf-dataset-fragmenter.js code to SolidBench.js and build the bin file
-RUN yarn link rdf-dataset-fragmenter && \
-    yarn build
-
+RUN git clone https://github.com/jitsedesmet/rdf-dataset-fragmenter.js.git . && \
+    git checkout fdd62cbd1f88805b0ab84ef2197774748a73c986 && \
+    yarn install --frozen-lockfile
 
 ARG BASE_URL_REPLACE="http:\/\/localhost:3000"
 # https:\/\/sgf.demo.jitsedesmet.be\/css
@@ -44,53 +27,28 @@ ARG BASE_ESCAPED_URL_REPLACE="http%3A%2F%2Flocalhost%3A3000"
 ARG BASE_CSS_FILE_LOCATION="http/localhost_3000/"
 # https/sgf.demo.jitsedesmet.be/css/
 
-# get the fragment config and out four different fragmentation strategies
-RUN curl -s  'https://raw.githubusercontent.com/jitsedesmet/rdf-dataset-fragmenter.js/refs/heads/feat/shaved-sgv/fragmenter-config-pod.json' \
-      | sed "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
-      | sed "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
-    > fragmenter-config-pod.json && \
-    curl -s  'https://raw.githubusercontent.com/jitsedesmet/rdf-dataset-fragmenter.js/refs/heads/feat/shaved-sgv/sgv-posts-creationdate.ttl' \
-      | sed "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
-      | sed "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
-    > sgv-posts-creationdate.ttl && \
-    curl -s  'https://raw.githubusercontent.com/jitsedesmet/rdf-dataset-fragmenter.js/refs/heads/feat/shaved-sgv/sgv-posts-location.ttl' \
-      | sed "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
-      | sed "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
-    > sgv-posts-location.ttl && \
-    curl -s  'https://raw.githubusercontent.com/jitsedesmet/rdf-dataset-fragmenter.js/refs/heads/feat/shaved-sgv/sgv-posts-one-file.ttl' \
-      | sed "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
-      | sed "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
-    > sgv-posts-one-file.ttl && \
-    curl -s  'https://raw.githubusercontent.com/jitsedesmet/rdf-dataset-fragmenter.js/refs/heads/feat/shaved-sgv/sgv-posts-per-resource.ttl' \
-      | sed "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
-      | sed "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
-    > sgv-posts-per-resource.ttl && \
-    mkdir out-validate && mkdir out-validate-params
+RUN sed -i \
+      -e "s/http:\/\/localhost:3000/$BASE_URL_REPLACE/g" \
+      -e "s/http%3A%2F%2Flocalhost%3A3000/$BASE_ESCAPED_URL_REPLACE/g" \
+      fragmenter-config-pod.json sgv-posts-*.ttl
 
-# Copy the LDBC SNB dataset to the SolidBench.js folder
-COPY --from=ldbc /opt/ldbc_snb_datagen/out /usr/src/app/SolidBench.js/out-snb/
+COPY --from=ldbc /opt/ldbc_snb_datagen/out out-snb/
 
-# Generate the fragments
-RUN node bin/solidbench generate --fragmentConfig './fragmenter-config-pod.json'
-
+RUN node bin/runner.js fragmenter-config-pod.json
 
 RUN cd out-fragments/${BASE_CSS_FILE_LOCATION}pods/00000000000000000143/posts/ && \
     rm -r 10* 27* 48* 61* 68* 89*
 
 
-FROM node:lts AS runner
+# Serve the pods as SolidBench does. SolidBench itself is not used since its v2.2.1 fails to start the server.
+FROM node:26 AS runner
+
+RUN npm install --global @solid/community-server@7.3.1
 
 WORKDIR /usr/src/app
 
-RUN git clone https://github.com/SolidBench/SolidBench.js.git && \
-    cd SolidBench.js && \
-    git checkout 0af1cb7b537ecfa69d01522145b680763434dcc1 && \
-    cat package.json && \
-    yarn install && \
-    yarn build
+ADD https://raw.githubusercontent.com/SolidBench/SolidBench.js/v2.2.1/templates/server-config.json ./
+COPY --from=builder /usr/src/app/out-fragments/ out-fragments/
 
-WORKDIR /usr/src/app/SolidBench.js
-
-COPY --from=builder /usr/src/app/SolidBench.js/out-fragments/ /usr/src/app/SolidBench.js/out-fragments/
-
-ENTRYPOINT ["node", "./bin/solidbench", "serve"]
+ENTRYPOINT ["community-solid-server", "--config", "server-config.json"]
+CMD ["--rootFilePath", "out-fragments/http/localhost_3000/"]

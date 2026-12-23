@@ -1,8 +1,8 @@
 <script lang="ts">
-  import {dereferenceTriples, type UiTriple} from "$lib/ui/rdfFetch";
-  import Breadcrumbs from "$lib/ui/components/Breadcrumbs.svelte";
-  import {alterQuery} from "$lib/ui/helpers.svelte";
-  import {prefixes} from "$lib/baseUrl";
+  import {dereferenceTriples, type UiTriple} from "#lib/ui/rdfFetch.ts";
+  import Breadcrumbs from "#lib/ui/components/Breadcrumbs.svelte";
+  import {alterQuery} from "#lib/ui/helpers.ts";
+  import {prefixes} from "#lib/baseUrl.ts";
 
   interface Props {
     source: string;
@@ -14,7 +14,6 @@
   let recompState = $state(recompute);
   let content = $state<Promise<UiTriple[]>>(Promise.resolve([]))
   $effect(() => {
-    const dummy = recompute;
     if (contentSource === source) {
       if (recompute !== recompState) {
         console.log('reusing content');
@@ -32,9 +31,9 @@
 
 {#snippet uriThingy(item: UiTriple[0], markChanged: boolean, rest: object = {})}
     {#if 'href' in item && item.href !== undefined}
-        <a {...rest} class:markChanged={markChanged} class="breakable" href={alterQuery('source', item.href)}>{item.str}</a>
+        <a {...rest} class={["breakable", {markChanged}]} href={alterQuery('source', item.href)}>{item.str}</a>
     {:else}
-        <div {...rest} class:markChanged={markChanged} class="breakable">{item.str}</div>
+        <div {...rest} class={["breakable", {markChanged}]}>{item.str}</div>
     {/if}
 {/snippet}
 
@@ -57,7 +56,7 @@
 </div>
 
 <div class="browser">
-    {#each Object.entries(prefixes) as [long, short]}
+    {#each Object.entries(prefixes) as [long, short] (long)}
         <div>
             PREFIX {short} {long}
         </div>
@@ -67,7 +66,7 @@
         <p>Loading...</p>
     {:then content}
         <div class="grid">
-            {#each content as [subj, pred, obj, changed]}
+            {#each content as [subj, pred, obj, changed], index (index)}
                 {@render uriThingy(subj, changed, { style: 'padding-right: 8px;'})}
                 {@render uriThingy(pred, changed, { style: 'padding: 0 8px;'})}
                 {@render uriThingy(obj, changed, { style: 'padding-left: 8px; align-content: center;'})}

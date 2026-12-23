@@ -3,16 +3,13 @@
   // https://www.youtube.com/watch?v=Y5IiSdcqdeQ&themeRefresh=1
   import Yasqe from "@triply/yasqe";
   import {QueryEngine} from "@comunica/query-sparql-file";
-  import {SgvEngine} from "$lib";
-  import type {ActionReturn} from "svelte/action";
+  import {SgvEngine} from "#lib";
+  import type {Attachment} from "svelte/attachments";
   import {goto} from "$app/navigation";
-  import {alterQuery} from "$lib/ui/helpers.svelte";
-  import {podBaseUrl} from "$lib/baseUrl";
+  import {alterQuery} from "#lib/ui/helpers.ts";
+  import {podBaseUrl} from "#lib/baseUrl.ts";
 
-  interface YasgeContext {
-    query: string | undefined;
-  }
-  function yasge(element: HTMLElement, { query: startQuery }: YasgeContext): ActionReturn<YasgeContext> {
+  const yasge: Attachment<HTMLElement> = (element) => {
     const yasqe = new Yasqe(element, {
       editorHeight: '300px',
       requestConfig: {
@@ -20,14 +17,13 @@
         endpoint: `${podBaseUrl}pods/`
       }
     });
-    if (startQuery !== undefined) yasqe.setValue(startQuery);
     yasqe.on('query', async () => {
       const query = yasqe.getValue();
       error = undefined;
       const sgvEngine = await SgvEngine.init(engine, pod)
       try {
         if (autoFocus) {
-          const [willChange] = await sgvEngine.performOperation(query, true);
+          const willChange = await sgvEngine.performOperation(query, true);
             if (willChange) {
                 await goto(alterQuery('source', willChange));
             }
@@ -39,19 +35,14 @@
       }
       toggle();
     });
-    return {
-      update({ query: newQuery }) {
-        if (newQuery !== undefined) {
-          error = undefined;
-          yasqe.setValue(newQuery);
-        }
-        query = undefined;
-      },
-      destroy() {
-        yasqe.destroy();
+    $effect(() => {
+      if (query !== undefined) {
+        error = undefined;
+        yasqe.setValue(query);
       }
-    };
-  }
+    });
+    return () => yasqe.destroy();
+  };
 
   function toggle() {
     recompute = !recompute;
@@ -86,7 +77,7 @@
         </button>
     </div>
 {/if}
-<div use:yasge={{ query }} class="yasge"></div>
+<div {@attach yasge} class="yasge"></div>
 
 <style>
     :global {
