@@ -87,6 +87,9 @@ export class OperationHandler {
             return undefined;
         }
         if (change.additions.getQuads(newResource).length > 0) {
+            if (change.removals.size > 0) {
+                throw new Error('Cannot create a resource and delete triples in a single update!');
+            }
             return newResource;
         }
         const resource = where ?
