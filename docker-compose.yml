@@ -17,7 +17,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
-#    command: ["--rootFilePath", "out-fragments/https/sgf.demo.jitsedesmet.be/css/"]
+#    command: ["--rootFilePath", "out-fragments/https/sgf.demo.jitsedesmet.be/css/", "--baseUrl", "https://sgf.demo.jitsedesmet.be/css/"]
 
   webapp:
     image: ghcr.io/jitsedesmet/sgv-web-app:latest
