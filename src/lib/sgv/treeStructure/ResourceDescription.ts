@@ -1,11 +1,7 @@
 import type * as RDF from '@rdfjs/types';
 import {RdfStore} from 'rdf-stores';
-import {getOne} from '$lib/helpers/Helpers';
-import {rdfTypePredicate, shaclNodeShape, shaclTargetNode} from '../consts';
 import SHACLValidator from 'rdf-validate-shacl';
-import {DataFactory} from 'rdf-data-factory';
-
-const DF = new DataFactory();
+import {getPrunedStore} from '../../helpers/Helpers';
 
 export enum ResourceDescriptionType {
     shacl = 'SHACL',
@@ -27,7 +23,13 @@ export interface RawResourceDescriptionSHEX {
 export abstract class ResourceDescription {
     public abstract type: ResourceDescriptionType;
 
-    public resourceMatchesDescription(resourceStore: RdfStore, baseResource: RDF.NamedNode): boolean {
+    /**
+     * Checks whether a resource matches this description.
+     * @param resourceStore - the description of the resource
+     * @param baseResource - the URI of the resource within the store
+     * @returns whether the resource matches
+     */
+    public async resourceMatchesDescription(resourceStore: RdfStore, baseResource: RDF.NamedNode): Promise<boolean> {
         throw new Error(`Resource description of type ${this.type} is deprecated.
         We can not check if ${resourceStore.getQuads().toString()} on base ${baseResource.value} matches the description.`);
     }
@@ -37,47 +39,14 @@ export class ResourceDescriptionSHACL extends ResourceDescription implements Raw
     public type = ResourceDescriptionType.shacl as const;
     public description: RDF.DatasetCore;
 
-    public constructor(private sgvStore: RdfStore, shaclShape: RDF.Quad_Object) {
+    public constructor(sgvStore: RdfStore, private shaclShape: RDF.Term) {
         super();
-        const focusStore = RdfStore.createDefault();
-        let storeSize = 0;
-        for (const quad of sgvStore.getQuads(shaclShape)) {
-            focusStore.addQuad(quad);
-        }
-        while (storeSize !== focusStore.size) {
-            storeSize = focusStore.size;
-            for (const quad of focusStore.getQuads()) {
-                for (const subjectQuad of sgvStore.getQuads(quad.object)) {
-                    focusStore.addQuad(subjectQuad);
-                }
-            }
-        }
-        this.description = focusStore.asDataset();
+        this.description = getPrunedStore(sgvStore, shaclShape).asDataset();
     }
 
-    public resourceMatchesDescription(resourceStore: RdfStore, baseResource: RDF.NamedNode): boolean {
-        // Add the focus node to the description, removing it again when we are done.
-        const nodeShape = getOne(this.sgvStore, undefined, rdfTypePredicate, shaclNodeShape).subject;
-
-        const focusNodeLink = DF.quad(
-            nodeShape,
-            shaclTargetNode,
-            baseResource
-        );
-        this.description.add(focusNodeLink);
-
-        const validator = new SHACLValidator(this.description);
-
-        const report = validator.validate(resourceStore.asDataset());
-
-        this.description.delete(focusNodeLink);
-        // for (const result of report.results) {
-        //     console.log(result.message);
-        //     console.log(result.sourceShape);
-        //     console.log(result.term);
-        //     console.log(result.sourceConstraintComponent);
-        //     console.log(result.path);
-        // }
+    public override async resourceMatchesDescription(resourceStore: RdfStore, baseResource: RDF.NamedNode): Promise<boolean> {
+        const report = await new SHACLValidator(this.description)
+            .validateNode(resourceStore.asDataset(), baseResource, this.shaclShape);
         return report.conforms;
     }
 }

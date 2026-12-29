@@ -1,5 +1,5 @@
 <script lang="ts">
-    import {demoQueries} from "$lib/ui/pods";
+    import {demoQueries} from "#lib/ui/pods.ts";
 
     interface Props {
       query: string | undefined;
@@ -9,7 +9,7 @@
 </script>
 
 <div class="demo-group">
-    {#each demoQueries as element}
+    {#each demoQueries as element (element.name)}
         <button onclick={() => query = element.query(pod)}>{element.name}</button>
     {/each}
 </div>

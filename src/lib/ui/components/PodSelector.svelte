@@ -1,7 +1,7 @@
 <script lang="ts">
   import {goto} from "$app/navigation";
-  import {POD} from "$lib/ui/pods";
-  import Switch from "$lib/ui/components/Switch.svelte";
+  import {POD} from "#lib/ui/pods.ts";
+  import Switch from "#lib/ui/components/Switch.svelte";
 
   interface Props {
     pod: string;
